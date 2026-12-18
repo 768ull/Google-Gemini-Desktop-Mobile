@@ -85,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.gemini.desktop.mobile.data.ConnectedFolderRepository
 import com.gemini.desktop.mobile.data.ConversationStore
 import com.gemini.desktop.mobile.data.GeminiApiClient
 import com.gemini.desktop.mobile.data.SecureSecretStore
@@ -114,6 +115,7 @@ fun GeminiDesktopApp() {
     val store = remember { ConversationStore(context) }
     val secrets = remember { SecureSecretStore(context) }
     val api = remember { GeminiApiClient(context.contentResolver) }
+    val connectedFolderRepository = remember { ConnectedFolderRepository(context) }
     val preferences = remember {
         context.getSharedPreferences("gemini_desktop_settings", Context.MODE_PRIVATE)
     }
@@ -135,12 +137,28 @@ fun GeminiDesktopApp() {
     var folderUris by remember {
         mutableStateOf(preferences.getStringSet("connected_folders", emptySet()).orEmpty().toList())
     }
+    var indexedFolderFiles by remember { mutableStateOf(emptyList<GeminiAttachment>()) }
+    var folderIndexLoading by remember { mutableStateOf(false) }
+    var folderIndexError by remember { mutableStateOf("") }
 
     val scope = rememberCoroutineScope()
     val activeConversation = conversations.firstOrNull { it.id == activeConversationId }
 
     LaunchedEffect(conversations) {
         store.save(conversations)
+    }
+
+    LaunchedEffect(folderUris) {
+        folderIndexLoading = true
+        folderIndexError = ""
+        try {
+            indexedFolderFiles = connectedFolderRepository.listFiles(folderUris)
+        } catch (exception: Exception) {
+            indexedFolderFiles = emptyList()
+            folderIndexError = exception.message ?: "Não foi possível ler as pastas selecionadas."
+        } finally {
+            folderIndexLoading = false
+        }
     }
 
     fun upsertConversation(updated: GeminiConversation) {
@@ -430,6 +448,9 @@ fun GeminiDesktopApp() {
                     )
                     Destination.FILES -> FilesWorkspace(
                         folderUris = folderUris,
+                        folderFiles = indexedFolderFiles,
+                        isLoadingFiles = folderIndexLoading,
+                        indexError = folderIndexError,
                         onAddFolder = { folderPicker.launch(null) },
                         onRemoveFolder = { uri ->
                             try {
@@ -442,6 +463,12 @@ fun GeminiDesktopApp() {
                             }
                             folderUris = folderUris.filterNot { it == uri }
                             preferences.edit().putStringSet("connected_folders", folderUris.toSet()).apply()
+                        },
+                        onAttachFromFolder = { file ->
+                            pendingAttachments = (pendingAttachments + file)
+                                .distinctBy { it.uri }
+                                .take(MAX_PENDING_ATTACHMENTS)
+                            destination = Destination.CHAT
                         },
                         onAttachFile = { documentPicker.launch(arrayOf("*/*")) }
                     )
@@ -951,15 +978,19 @@ private fun Composer(
 @Composable
 private fun FilesWorkspace(
     folderUris: List<String>,
+    folderFiles: List<GeminiAttachment>,
+    isLoadingFiles: Boolean,
+    indexError: String,
     onAddFolder: () -> Unit,
     onRemoveFolder: (String) -> Unit,
+    onAttachFromFolder: (GeminiAttachment) -> Unit,
     onAttachFile: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)
     ) {
-        Text("Conecte somente as pastas que o Gemini pode usar como contexto.", color = MutedInk, fontSize = 13.sp)
-        Spacer(Modifier.height(18.dp))
+        Text("Pastas autorizadas e arquivos disponíveis para anexar ao Gemini.", color = MutedInk, fontSize = 13.sp)
+        Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Button(onClick = onAddFolder, colors = ButtonDefaults.buttonColors(containerColor = BlueDark, contentColor = Ink)) {
                 Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -969,33 +1000,40 @@ private fun FilesWorkspace(
             Button(onClick = onAttachFile, colors = ButtonDefaults.buttonColors(containerColor = SurfaceRaised, contentColor = Ink)) {
                 Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(7.dp))
-                Text("Anexar arquivo ao chat")
+                Text("Escolher arquivos")
             }
         }
-        Spacer(Modifier.height(20.dp))
-        Text("Pastas autorizadas", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Pastas conectadas", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
         if (folderUris.isEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceRaised), shape = RoundedCornerShape(15.dp)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Card(colors = CardDefaults.cardColors(containerColor = SurfaceRaised), shape = RoundedCornerShape(13.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = MutedInk)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Nenhuma pasta conectada. Use o seletor do Android para escolher uma pasta.", color = MutedInk, fontSize = 12.sp)
+                    Spacer(Modifier.width(9.dp))
+                    Text("Nenhuma pasta conectada. O seletor do Android permite escolher apenas as pastas autorizadas por você.", color = MutedInk, fontSize = 11.sp)
                 }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(folderUris, key = { it }) { uri ->
-                    Surface(color = SurfaceRaised, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                folderUris.forEach { uri ->
+                    Surface(color = SurfaceRaised, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.padding(start = 13.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Blue, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(uri.substringAfterLast('/').ifBlank { "Pasta Android" }, color = Ink, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { onRemoveFolder(uri) }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Desconectar pasta", tint = MutedInk)
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Blue, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                uri.substringAfterLast('/').ifBlank { "Pasta Android" },
+                                color = Ink,
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            IconButton(onClick = { onRemoveFolder(uri) }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Desconectar pasta", tint = MutedInk, modifier = Modifier.size(17.dp))
                             }
                         }
                     }
@@ -1003,13 +1041,69 @@ private fun FilesWorkspace(
             }
         }
         Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Arquivos encontrados", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Text(folderFiles.size.toString(), color = MutedInk, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(7.dp))
+        if (isLoadingFiles) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                CircularProgressIndicator(color = Blue, modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(9.dp))
+                Text("Lendo as pastas autorizadas…", color = MutedInk, fontSize = 11.sp)
+            }
+        } else if (indexError.isNotBlank()) {
+            Text(indexError, color = Danger, fontSize = 11.sp)
+        } else if (folderFiles.isEmpty()) {
+            Text("Nenhum arquivo encontrado nas pastas conectadas. Você também pode escolher arquivos diretamente.", color = MutedInk, fontSize = 11.sp)
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(folderFiles, key = { it.id }) { file ->
+                    Surface(color = SurfaceRaised, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null, tint = Blue, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.name, color = Ink, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    file.mimeType + " · " + formatFileSize(file.sizeBytes),
+                                    color = MutedInk,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(onClick = { onAttachFromFolder(file) }) {
+                                Text("Anexar", color = Blue, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
         Text(
-            "O acesso é concedido pelo seletor de documentos do Android. O aplicativo não recebe acesso irrestrito ao armazenamento.",
+            "O aplicativo lê somente as pastas que você autorizou. Até 100 arquivos por conexão são listados para seleção manual; nenhum arquivo é enviado até você anexá-lo a uma mensagem.",
             color = MutedInk,
-            fontSize = 10.sp,
-            lineHeight = 15.sp
+            fontSize = 9.sp,
+            lineHeight = 13.sp
         )
     }
+}
+
+private fun formatFileSize(sizeBytes: Long): String {
+    if (sizeBytes <= 0L) return "Tamanho indisponível"
+    if (sizeBytes < 1024L) return "$sizeBytes B"
+    val kilobytes = sizeBytes / 1024.0
+    if (kilobytes < 1024.0) return String.format(java.util.Locale.ROOT, "%.1f KB", kilobytes)
+    return String.format(java.util.Locale.ROOT, "%.1f MB", kilobytes / 1024.0)
 }
 
 @Composable

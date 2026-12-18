@@ -10,7 +10,7 @@ Este repositório contém uma implementação **Android nativa** em Kotlin + Jet
 - Lista de modelos consultada dinamicamente na Gemini Developer API.
 - Envio de mensagens com histórico de contexto.
 - Anexos de arquivos/imagens selecionados pelo Storage Access Framework.
-- Seleção de pastas com concessão de acesso persistente pelo Android.
+- Seleção de pastas com concessão de acesso persistente pelo Android e listagem de até 100 arquivos por conexão para anexação manual.
 - Entrada de voz por reconhecimento de fala do Android, com pedido de permissão do microfone.
 - Chave da API cifrada com AES/GCM e chave mantida no Android Keystore.
 - Atalho opcional Gemini Desktop na área de Configurações rápidas do Android; o usuário precisa adicioná-lo manualmente no editor de blocos.
