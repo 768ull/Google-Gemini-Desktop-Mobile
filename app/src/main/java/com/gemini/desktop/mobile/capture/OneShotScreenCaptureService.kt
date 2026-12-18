@@ -37,6 +37,16 @@ class OneShotScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
     private val completed = AtomicBoolean(false)
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            if (completed.compareAndSet(false, true)) {
+                broadcastError("A captura de tela foi interrompida pelo Android.")
+            }
+            finishCaptureResourcesOnly()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,6 +83,8 @@ class OneShotScreenCaptureService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
                 ?: throw IllegalStateException("O Android não forneceu uma sessão de captura.")
+
+            projection?.registerCallback(projectionCallback, workerHandler)
 
             val displayMetrics = getDisplayMetrics()
             val width = displayMetrics.widthPixels.coerceAtLeast(1)
@@ -222,7 +234,10 @@ class OneShotScreenCaptureService : Service() {
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
-        projection?.stop()
+        projection?.let { activeProjection ->
+            runCatching { activeProjection.unregisterCallback(projectionCallback) }
+            runCatching { activeProjection.stop() }
+        }
         projection = null
         workerThread?.quitSafely()
         workerThread = null

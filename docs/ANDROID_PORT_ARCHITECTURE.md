@@ -19,7 +19,7 @@ The installers do not include the original source project. The Android implement
 | Desktop-style conversation workspace, navigation, tabs, model picker, attachments | Compose desktop workspace, touch-sized controls, multi-pane navigation, local conversation store | Entire interface is Android-native; no WebView dependency |
 | Quick chat / shortcut | Android app shortcut, Quick Settings tile; optional floating overlay only after explicit overlay permission | Android does not provide unrestricted global hotkeys like desktop OSes |
 | Voice input and dictation | Android SpeechRecognizer / voice input, microphone permission, editable insertion into composer | Dictation into other apps is restricted by Android's app sandbox |
-| Attach files and connect folders | Storage Access Framework, persisted URI access, indexed user-selected folders | Only folders explicitly granted by the user are accessible |
+| Attach files and connect folders | Storage Access Framework, persisted URI access, indexed user-selected folders (up to 100 files total across granted folders) | Only folders explicitly granted by the user are accessible |
 | Screen/window sharing for context | One-shot MediaProjection capture, Android system consent dialog, foreground service | Continuous screen streaming is not implemented; Android requires consent for every projection session |
 | Camera and image understanding | CameraX / Photo Picker plus Gemini multimodal request | Camera/media permission is requested only when used |
 | Task / agent mode | Native task runner with explicit tool registry, task status, cancellation, approval gates and files the user selected | Android app actions are limited to this app and user-granted provider APIs |

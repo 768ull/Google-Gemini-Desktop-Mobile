@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -133,7 +134,13 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
 
     private fun attachmentPart(attachment: GeminiAttachment): JSONObject {
         val uri = Uri.parse(attachment.uri)
-        val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+        val input = if (uri.scheme == "file") {
+            uri.path?.let(::File)?.takeIf { it.isFile }?.inputStream()
+        } else {
+            contentResolver.openInputStream(uri)
+        } ?: throw IllegalStateException("Não foi possível abrir o arquivo " + attachment.name + ".")
+
+        val bytes = input.use { stream ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             var total = 0
@@ -147,7 +154,7 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
                 output.write(buffer, 0, count)
             }
             output.toByteArray()
-        } ?: throw IllegalStateException("Não foi possível abrir o arquivo " + attachment.name + ".")
+        }
         val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
         return JSONObject().put(
             "inlineData",

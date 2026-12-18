@@ -10,7 +10,7 @@ Este repositório contém uma implementação **Android nativa** em Kotlin + Jet
 - Lista de modelos consultada dinamicamente na Gemini Developer API.
 - Envio de mensagens com histórico de contexto.
 - Anexos de arquivos/imagens selecionados pelo Storage Access Framework.
-- Seleção de pastas com concessão de acesso persistente pelo Android e listagem de até 100 arquivos por conexão para anexação manual.
+- Seleção de pastas com concessão de acesso persistente pelo Android e listagem de até 100 arquivos no total entre as pastas conectadas para anexação manual.
 - Entrada de voz por reconhecimento de fala do Android, com pedido de permissão do microfone.
 - Captura pontual de tela via MediaProjection, com confirmação do Android e anexo manual à conversa.
 - Chave da API cifrada com AES/GCM e chave mantida no Android Keystore.
