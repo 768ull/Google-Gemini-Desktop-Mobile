@@ -1,0 +1,110 @@
+name: Inspect Original Gemini Desktop Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: GitHub Release tag containing the original Windows and macOS installers
+        required: false
+        default: Gemini
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-desktop-installers.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-windows-installers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Install binary inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full binutils file
+      - name: Download original Windows installers
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'Gemini' }}
+        run: |
+          set -euo pipefail
+          mkdir -p inspection/windows
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          curl -fL --retry 3 "$BASE/GeminiSetup.exe" -o inspection/windows/GeminiSetup.exe
+          curl -fL --retry 3 "$BASE/GeminiSetup.2.exe" -o inspection/windows/GeminiSetup.2.exe
+          {
+            echo "Release tag: $RELEASE_TAG"
+            sha256sum inspection/windows/*.exe
+            file inspection/windows/*.exe
+          } > inspection/windows/installer-metadata.txt
+      - name: Inspect Windows installer containers and runtime markers
+        shell: bash
+        run: |
+          set +e
+          for installer in inspection/windows/*.exe; do
+            name="$(basename "$installer" .exe)"
+            7z l -slt "$installer" > "inspection/windows/$name-archive-list.txt" 2>&1
+            mkdir -p "inspection/windows/$name-extracted"
+            7z x -y -o"inspection/windows/$name-extracted" "$installer" > "inspection/windows/$name-extract.log" 2>&1
+            find "inspection/windows/$name-extracted" -type f -printf '%P\t%s bytes\n' | sort > "inspection/windows/$name-file-index.txt"
+            strings -a "$installer" | grep -Eai 'electron|asar|webview|swift|react|tauri|wails|cef|gemini|oauth|google|edgewebview' | sort -fu | head -n 500 > "inspection/windows/$name-runtime-markers.txt"
+            while IFS= read -r asar; do
+              [ -n "$asar" ] || continue
+              rel="${asar#inspection/windows/$name-extracted/}"
+              npx --yes @electron/asar list "$asar" > "inspection/windows/$name-$(echo "$rel" | tr '/ ' '__')-asar-index.txt" 2>&1
+            done < <(find "inspection/windows/$name-extracted" -type f -name '*.asar')
+          done
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-windows-installer-analysis
+          path: inspection/windows/
+          if-no-files-found: error
+          retention-days: 14
+
+  inspect-macos-installer:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download and mount original macOS installer
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'Gemini' }}
+        run: |
+          set -euo pipefail
+          mkdir -p inspection/macos "$RUNNER_TEMP/gemini-dmg"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/Gemini.dmg"
+          curl -fL --retry 3 "$URL" -o inspection/macos/Gemini.dmg
+          shasum -a 256 inspection/macos/Gemini.dmg > inspection/macos/installer-sha256.txt
+          hdiutil attach inspection/macos/Gemini.dmg -readonly -nobrowse -noverify -mountpoint "$RUNNER_TEMP/gemini-dmg"
+      - name: Inspect macOS app bundle and embedded runtime
+        shell: bash
+        run: |
+          set +e
+          MOUNT="$RUNNER_TEMP/gemini-dmg"
+          find "$MOUNT" -maxdepth 4 -print > inspection/macos/dmg-tree.txt
+          while IFS= read -r app; do
+            [ -n "$app" ] || continue
+            APP_NAME="$(basename "$app" .app)"
+            plutil -p "$app/Contents/Info.plist" > "inspection/macos/$APP_NAME-info-plist.txt" 2>&1
+            find "$app/Contents" -maxdepth 5 -type f -printf '%P\t%s bytes\n' 2>/dev/null | sort > "inspection/macos/$APP_NAME-bundle-index.txt"
+            MAIN_BIN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null)"
+            if [ -n "$MAIN_BIN" ] && [ -f "$app/Contents/MacOS/$MAIN_BIN" ]; then
+              file "$app/Contents/MacOS/$MAIN_BIN" > "inspection/macos/$APP_NAME-executable-file.txt"
+              otool -L "$app/Contents/MacOS/$MAIN_BIN" > "inspection/macos/$APP_NAME-linked-frameworks.txt" 2>&1
+              strings -a "$app/Contents/MacOS/$MAIN_BIN" | grep -Eai 'electron|webview|swift|react|tauri|wails|cef|gemini|oauth|google|webkit' | sort -fu | head -n 500 > "inspection/macos/$APP_NAME-runtime-markers.txt"
+            fi
+            while IFS= read -r asar; do
+              [ -n "$asar" ] || continue
+              rel="${asar#"$app/"}"
+              npx --yes @electron/asar list "$asar" > "inspection/macos/$APP_NAME-$(echo "$rel" | tr '/ ' '__')-asar-index.txt" 2>&1
+            done < <(find "$app" -type f -name '*.asar')
+          done < <(find "$MOUNT" -maxdepth 3 -type d -name '*.app')
+          hdiutil detach "$MOUNT" -quiet || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-macos-installer-analysis
+          path: inspection/macos/
+          if-no-files-found: error
+          retention-days: 14
