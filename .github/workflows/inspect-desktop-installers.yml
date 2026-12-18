@@ -79,7 +79,7 @@ jobs:
 
   inspect-macos-installer:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
       - name: Download and mount original macOS installer
@@ -120,9 +120,32 @@ jobs:
             done | sort > "inspection/macos/$APP_NAME-bundle-index.txt"
             MAIN_BIN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null)"
             if [ -n "$MAIN_BIN" ] && [ -f "$app/Contents/MacOS/$MAIN_BIN" ]; then
-              file "$app/Contents/MacOS/$MAIN_BIN" > "inspection/macos/$APP_NAME-executable-file.txt"
-              otool -L "$app/Contents/MacOS/$MAIN_BIN" > "inspection/macos/$APP_NAME-linked-frameworks.txt" 2>&1
-              strings -a "$app/Contents/MacOS/$MAIN_BIN" | grep -Eai 'electron|webview|swift|react|tauri|wails|cef|gemini|oauth|google|webkit' | sort -fu | head -n 500 > "inspection/macos/$APP_NAME-runtime-markers.txt"
+              MAIN_PATH="$app/Contents/MacOS/$MAIN_BIN"
+              file "$MAIN_PATH" > "inspection/macos/$APP_NAME-executable-file.txt"
+              otool -L "$MAIN_PATH" > "inspection/macos/$APP_NAME-linked-frameworks.txt" 2>&1
+              otool -l "$MAIN_PATH" > "inspection/macos/$APP_NAME-load-commands.txt" 2>&1 || true
+              nm -a "$MAIN_PATH" > "inspection/macos/$APP_NAME-symbol-table-mangled.txt" 2>&1 || true
+              xcrun swift-demangle < "inspection/macos/$APP_NAME-symbol-table-mangled.txt" > "inspection/macos/$APP_NAME-symbol-table-demangled.txt" 2>&1 || true
+              grep -Eai 'Gemini|Task|Agent|Chat|Window|Capture|Voice|File|Drive|Calendar|Photos|Screen|Context|MCP|Tool|Browser|Web|OAuth|Shortcut|Antigravity' "inspection/macos/$APP_NAME-symbol-table-demangled.txt" | head -n 12000 > "inspection/macos/$APP_NAME-product-symbols.txt" || true
+              strings -a "$MAIN_PATH" | grep -Eai 'Gemini|Task|Agent|Chat|Window|Capture|Voice|File|Drive|Calendar|Photos|Screen|Context|MCP|Tool|Browser|Web|OAuth|Shortcut|Antigravity|permission|approval|sandbox|computer use' | sort -fu | head -n 12000 > "inspection/macos/$APP_NAME-product-strings.txt" || true
+            fi
+            # Preserve the app's portable UI evidence (bundled scripts, localized
+            # strings, HTML/CSS, JSON manifests and visual resources). The DMG is
+            # deliberately not copied into the artifact a second time.
+            RES="$app/Contents/Resources"
+            if [ -d "$RES" ]; then
+              mkdir -p "inspection/macos/$APP_NAME-extracted-resources"
+              while IFS= read -r -d '' entry; do
+                rel="${entry#"$RES"/}"
+                case "$entry" in
+                  *.js|*.mjs|*.cjs|*.html|*.css|*.json|*.strings|*.stringsdict|*.plist|*.svg|*.png|*.jpg|*.jpeg|*.webp|*.pdf|*.wasm|*.metal|*.metallib)
+                    target="inspection/macos/$APP_NAME-extracted-resources/$rel"
+                    mkdir -p "$(dirname "$target")"
+                    cp "$entry" "$target"
+                    ;;
+                esac
+              done < <(find "$RES" -type f -size -20M -print0)
+              find "inspection/macos/$APP_NAME-extracted-resources" -type f -print | sort > "inspection/macos/$APP_NAME-extracted-resource-index.txt"
             fi
             while IFS= read -r asar; do
               [ -n "$asar" ] || continue
