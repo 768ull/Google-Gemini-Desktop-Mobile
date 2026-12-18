@@ -86,36 +86,36 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk dist/Gemini-Desktop-Mobile-Android.apk
           (cd dist && sha256sum Gemini-Desktop-Mobile-Android.apk > Gemini-Desktop-Mobile-Android.apk.sha256)
 
-      - name: Publish APK in a separate Android version
+      - name: Publish a new Android version automatically
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ github.run_number }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="android-v0.1.0"
-          TITLE="Gemini Desktop Mobile para Android v0.1.0"
+          APP_VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$APP_VERSION"
+          TAG="android-v${APP_VERSION}-build.${BUILD_NUMBER}"
+          TITLE="Gemini Desktop Mobile para Android v${APP_VERSION} (build ${BUILD_NUMBER})"
           NOTES="$RUNNER_TEMP/android-release-notes.md"
-          cat > "$NOTES" <<'EOF'
-          ## Gemini Desktop Mobile — Android v0.1.0
+          cat > "$NOTES" <<EOF
+          ## Gemini Desktop Mobile — Android v${APP_VERSION} (build ${BUILD_NUMBER})
 
-          Esta é uma versão de teste instalável do porte Android nativo, construída em Kotlin e Jetpack Compose.
+          Esta versão foi criada e arquivada automaticamente após a compilação bem-sucedida do GitHub Actions.
 
-          Download: Gemini-Desktop-Mobile-Android.apk
+          - Código-fonte: ${GITHUB_SHA}
+          - Execução: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - APK: Gemini-Desktop-Mobile-Android.apk
+          - SHA-256: Gemini-Desktop-Mobile-Android.apk.sha256
 
-          Verificação: use Gemini-Desktop-Mobile-Android.apk.sha256 para conferir a integridade do arquivo.
-
-          Observações:
-          - APK Android instalável assinado pela chave de depuração do build.
-          - A versão usa a Gemini Developer API e requer uma chave configurada no aplicativo.
-          - Esta é uma versão de desenvolvimento; ainda não representa paridade completa com o Gemini Desktop.
-          - Os instaladores Windows/macOS enviados para análise não fazem parte desta versão Android.
-
-          Os instaladores originais permanecem separados na versão Gemini.
+          O APK usa a Gemini Developer API oficial do Google e requer uma chave configurada no aplicativo. Esta versão de desenvolvimento não representa paridade completa com todos os recursos do Gemini Desktop.
           EOF
 
           APK="dist/Gemini-Desktop-Mobile-Android.apk"
           CHECKSUM="dist/Gemini-Desktop-Mobile-Android.apk.sha256"
 
+          # Re-running the same workflow run updates that build's release;
+          # every new run receives a different tag and a separate archived version.
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" "$CHECKSUM" --clobber
             gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES" --prerelease
