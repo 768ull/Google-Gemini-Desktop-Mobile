@@ -67,7 +67,7 @@ jobs:
           sdkmanager --list_installed
 
       - name: Compile APKs
-        run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
+        run: gradle --no-daemon --stacktrace -PandroidVersionCode="${GITHUB_RUN_NUMBER}" assembleDebug assembleRelease
 
       - name: Upload APK artifacts
         if: github.event_name == 'push' || inputs.upload_apk == true
