@@ -1,4 +1,4 @@
-name: Inspect Original Gemini Desktop Installers
+name: Inspect Original Gemini Desktop Installers (binary package analysis)
 
 on:
   workflow_dispatch:
@@ -83,12 +83,16 @@ jobs:
         run: |
           set +e
           MOUNT="$RUNNER_TEMP/gemini-dmg"
-          find "$MOUNT" -maxdepth 4 -print > inspection/macos/dmg-tree.txt
+          find "$MOUNT" -print > inspection/macos/dmg-tree.txt
           while IFS= read -r app; do
             [ -n "$app" ] || continue
             APP_NAME="$(basename "$app" .app)"
             plutil -p "$app/Contents/Info.plist" > "inspection/macos/$APP_NAME-info-plist.txt" 2>&1
-            find "$app/Contents" -maxdepth 5 -type f -printf '%P\t%s bytes\n' 2>/dev/null | sort > "inspection/macos/$APP_NAME-bundle-index.txt"
+          find "$app/Contents" -type f -print | while IFS= read -r entry; do
+              rel="${entry#"$app/Contents/"}"
+              bytes="$(stat -f '%z' "$entry" 2>/dev/null || echo 0)"
+              printf '%s\t%s bytes\n' "$rel" "$bytes"
+            done | sort > "inspection/macos/$APP_NAME-bundle-index.txt"
             MAIN_BIN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null)"
             if [ -n "$MAIN_BIN" ] && [ -f "$app/Contents/MacOS/$MAIN_BIN" ]; then
               file "$app/Contents/MacOS/$MAIN_BIN" > "inspection/macos/$APP_NAME-executable-file.txt"
@@ -100,7 +104,7 @@ jobs:
               rel="${asar#"$app/"}"
               npx --yes @electron/asar list "$asar" > "inspection/macos/$APP_NAME-$(echo "$rel" | tr '/ ' '__')-asar-index.txt" 2>&1
             done < <(find "$app" -type f -name '*.asar')
-          done < <(find "$MOUNT" -maxdepth 3 -type d -name '*.app')
+          done < <(find "$MOUNT" -type d -name '*.app')
           hdiutil detach "$MOUNT" -quiet || true
       - uses: actions/upload-artifact@v4
         with:
