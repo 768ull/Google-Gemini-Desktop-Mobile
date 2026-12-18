@@ -29,6 +29,10 @@ A implementação atual é a fundação nativa e funcional do espaço de convers
 
 O pacote macOS fornecido é um aplicativo compilado para macOS (Swift/SwiftUI e componentes WebKit/React integrados), não o projeto-fonte. Os dois EXE fornecidos são instaladores do Google Updater, não os binários instalados do Gemini Desktop. Por isso, a versão Android precisa ser uma reimplementação nativa baseada nos comportamentos e APIs públicas, não uma conversão binária dos instaladores.
 
+## Conexão com os servidores do Google
+
+As chamadas de modelos, geração e streaming são feitas diretamente pelo APK para o endpoint HTTPS oficial `generativelanguage.googleapis.com` do Google. Não há servidor intermediário próprio, proxy externo ou serviço de terceiros no caminho das mensagens.
+
 ## Limite de autenticação atual
 
 A versão atual usa a **Gemini Developer API** com uma chave criada no Google AI Studio. Ela não reaproveita automaticamente a sessão, o histórico sincronizado, os recursos premium nem a assinatura do aplicativo Gemini para consumidores. Integrações com serviços Google exigem autenticação OAuth e permissões próprias; uma chave da Gemini API não substitui essas autorizações.
