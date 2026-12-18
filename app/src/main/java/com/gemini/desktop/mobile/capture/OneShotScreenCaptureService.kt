@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -69,7 +70,7 @@ class OneShotScreenCaptureService : Service() {
             workerThread = HandlerThread("GeminiOneShotScreenCapture").also { it.start() }
             workerHandler = Handler(workerThread!!.looper)
 
-            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
                 ?: throw IllegalStateException("O Android não forneceu uma sessão de captura.")
 
@@ -106,7 +107,7 @@ class OneShotScreenCaptureService : Service() {
     private fun getDisplayMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
-        val display = (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay
+        val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
         @Suppress("DEPRECATION")
         display.getRealMetrics(metrics)
         return metrics
