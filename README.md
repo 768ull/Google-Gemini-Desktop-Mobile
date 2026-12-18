@@ -1,9 +1,9 @@
 # Gemini Desktop Mobile — Android
 
-[![Versões Android](https://img.shields.io/badge/Vers%C3%B5es-APK%20Android-4285F4?logo=android&logoColor=white)](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases/tag/android-v0.1.0)
+[![Versões Android](https://img.shields.io/badge/Vers%C3%B5es-APK%20Android-4285F4?logo=android&logoColor=white)](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases)
 [![Arquivos originais para análise](https://img.shields.io/badge/Arquivos-originais%20para%20an%C3%A1lise-6B7280)](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases/tag/Gemini)
 
-**APK Android:** [Gemini-Desktop-Mobile-Android.apk](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases/download/android-v0.1.0/Gemini-Desktop-Mobile-Android.apk) · **[Todas as versões](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases)**
+**APK Android:** [Abrir versões e baixar o APK mais recente](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases) · **[Todas as versões](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases)**
 
 > Os APKs são publicados na versão Android separada. Os instaladores Windows/macOS fornecidos para análise permanecem na versão Gemini e não são misturados com os downloads Android.
 
@@ -60,4 +60,4 @@ O APK de desenvolvimento instalável fica em `app/build/outputs/apk/debug/app-de
 
 ## GitHub Actions
 
-A workflow **Build Gemini Desktop Mobile APK** é executada ao atualizar os arquivos Android ou pode ser iniciada manualmente pela aba Actions. Quando o build termina com sucesso, o APK instalável e seu SHA-256 são publicados automaticamente na Release separada `android-v0.1.0`, e os arquivos de build continuam disponíveis no artefato `Gemini-Desktop-Mobile-Android-APK` da execução. A Release original `Gemini` permanece reservada aos instaladores Windows/macOS enviados para análise.
+A workflow **Build Gemini Desktop Mobile APK** é executada ao atualizar os arquivos Android ou pode ser iniciada manualmente pela aba Actions. Quando cada build termina com sucesso, o APK instalável e seu SHA-256 são arquivados automaticamente em uma **nova Release Android**, identificada pela versão do app e pelo número único da execução (`android-v<versão>-build.<número>`). O botão **Versões Android** aponta para a lista geral de Releases, portanto cada nova versão aparece ali automaticamente sem precisar editar o botão. Reexecutar a mesma execução atualiza apenas a Release daquele build; novas execuções criam novas versões. O `versionCode` Android também recebe o número da execução para permitir atualizações instaladas por cima da versão anterior. A Release original `Gemini` permanece reservada aos instaladores Windows/macOS enviados para análise.
