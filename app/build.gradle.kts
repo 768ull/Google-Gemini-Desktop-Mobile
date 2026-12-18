@@ -4,7 +4,11 @@ plugins {
 }
 android {
     namespace = "com.gemini.desktop.mobile"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     defaultConfig {
         applicationId = "com.gemini.desktop.mobile"
         minSdk = 26
