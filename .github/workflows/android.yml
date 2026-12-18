@@ -17,7 +17,7 @@ on:
       - '.github/workflows/android.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -77,3 +77,51 @@ jobs:
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Prepare installable Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Gemini-Desktop-Mobile-Android.apk
+          (cd dist && sha256sum Gemini-Desktop-Mobile-Android.apk > Gemini-Desktop-Mobile-Android.apk.sha256)
+
+      - name: Publish APK in a separate Android version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="android-v0.1.0"
+          TITLE="Gemini Desktop Mobile para Android v0.1.0"
+          NOTES="$RUNNER_TEMP/android-release-notes.md"
+          cat > "$NOTES" <<'EOF'
+          ## Gemini Desktop Mobile — Android v0.1.0
+
+          Esta é uma versão de teste instalável do porte Android nativo, construída em Kotlin e Jetpack Compose.
+
+          Download: Gemini-Desktop-Mobile-Android.apk
+
+          Verificação: use Gemini-Desktop-Mobile-Android.apk.sha256 para conferir a integridade do arquivo.
+
+          Observações:
+          - APK Android instalável assinado pela chave de depuração do build.
+          - A versão usa a Gemini Developer API e requer uma chave configurada no aplicativo.
+          - Esta é uma versão de desenvolvimento; ainda não representa paridade completa com o Gemini Desktop.
+          - Os instaladores Windows/macOS enviados para análise não fazem parte desta versão Android.
+
+          Os instaladores originais permanecem separados na versão Gemini.
+          EOF
+
+          APK="dist/Gemini-Desktop-Mobile-Android.apk"
+          CHECKSUM="dist/Gemini-Desktop-Mobile-Android.apk.sha256"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$CHECKSUM" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES" --prerelease
+          else
+            gh release create "$TAG" "$APK" "$CHECKSUM" \
+              --title "$TITLE" \
+              --notes-file "$NOTES" \
+              --prerelease
+          fi

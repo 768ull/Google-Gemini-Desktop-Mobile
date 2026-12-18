@@ -1,5 +1,13 @@
 # Gemini Desktop Mobile — Android
 
+[![Versões Android](https://img.shields.io/badge/Vers%C3%B5es-APK%20Android-4285F4?logo=android&logoColor=white)](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases/tag/android-v0.1.0)
+[![Arquivos originais para análise](https://img.shields.io/badge/Arquivos-originais%20para%20an%C3%A1lise-6B7280)](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases/tag/Gemini)
+
+**APK Android:** [Gemini-Desktop-Mobile-Android.apk](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases/download/android-v0.1.0/Gemini-Desktop-Mobile-Android.apk) · **[Todas as versões](https://github.com/768ull/Google-Gemini-Desktop-Mobile/releases)**
+
+> Os APKs são publicados na versão Android separada. Os instaladores Windows/macOS fornecidos para análise permanecem na versão Gemini e não são misturados com os downloads Android.
+
+
 Este repositório contém uma implementação **Android nativa** em Kotlin + Jetpack Compose. A interface é travada em paisagem, ocupa a tela inteira e foi desenhada como um espaço de trabalho de desktop com controles de toque. Não há WebView no app Android.
 
 ## Estado da implementação
@@ -48,4 +56,4 @@ O APK de desenvolvimento instalável fica em `app/build/outputs/apk/debug/app-de
 
 ## GitHub Actions
 
-A workflow **Build Gemini Desktop Mobile APK** é executada ao atualizar os arquivos Android ou pode ser iniciada manualmente pela aba Actions. Quando o build termina com sucesso, os APKs são disponibilizados no artefato `Gemini-Desktop-Mobile-Android-APK` da execução.
+A workflow **Build Gemini Desktop Mobile APK** é executada ao atualizar os arquivos Android ou pode ser iniciada manualmente pela aba Actions. Quando o build termina com sucesso, o APK instalável e seu SHA-256 são publicados automaticamente na Release separada `android-v0.1.0`, e os arquivos de build continuam disponíveis no artefato `Gemini-Desktop-Mobile-Android-APK` da execução. A Release original `Gemini` permanece reservada aos instaladores Windows/macOS enviados para análise.
