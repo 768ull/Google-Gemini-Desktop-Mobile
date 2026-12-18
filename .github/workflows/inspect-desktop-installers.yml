@@ -14,7 +14,7 @@ on:
       - '.github/workflows/inspect-desktop-installers.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   inspect-windows-installers:
@@ -81,6 +81,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v6
       - name: Download and mount original macOS installer
         env:
           RELEASE_TAG: ${{ inputs.release_tag || 'Gemini' }}
@@ -131,6 +132,56 @@ jobs:
           done < <(find "$MOUNT" -type d -name '*.app')
           hdiutil detach "$MOUNT" -quiet || true
           rm -f inspection/macos/Gemini.dmg
+      - name: Install extracted original Gemini icon into Android resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          ICONSET="inspection/macos/Gemini-original-icon.iconset"
+          if [ ! -d "$ICONSET" ]; then
+            echo "The main Gemini AppIcon was not extracted from Assets.car; keeping the current launcher resource."
+            exit 0
+          fi
+          BEST=""
+          BEST_WIDTH=0
+          for candidate in "$ICONSET"/*.png; do
+            [ -f "$candidate" ] || continue
+            width="$(sips -g pixelWidth "$candidate" 2>/dev/null | awk 'NR == 2 {print $2}')"
+            if [[ "$width" =~ ^[0-9]+$ ]] && [ "$width" -gt "$BEST_WIDTH" ]; then
+              BEST="$candidate"
+              BEST_WIDTH="$width"
+            fi
+          done
+          if [ -z "$BEST" ]; then
+            echo "No PNG rendition was found in the extracted AppIcon."
+            exit 0
+          fi
+          mkdir -p app/src/main/res/drawable-nodpi
+          sips -z 512 512 "$BEST" --out app/src/main/res/drawable-nodpi/gemini_desktop_icon.png >/dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          app_tag = '<application '
+          icon_attributes = 'android:icon="@drawable/gemini_desktop_icon" android:roundIcon="@drawable/gemini_desktop_icon" '
+          if app_tag in text and 'android:icon="@drawable/gemini_desktop_icon"' not in text:
+              text = text.replace(app_tag, app_tag + icon_attributes, 1)
+          service_tag = 'android:name=".quick.GeminiQuickTileService"'
+          if service_tag in text:
+              before, after = text.split(service_tag, 1)
+              if 'android:icon="@drawable/gemini_desktop_icon"' not in after.split('>', 1)[0]:
+                  after = after.replace('android:icon="@android:drawable/ic_menu_view"', 'android:icon="@drawable/gemini_desktop_icon"', 1)
+              text = before + service_tag + after
+          manifest.write_text(text)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/res/drawable-nodpi/gemini_desktop_icon.png app/src/main/AndroidManifest.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Use original Gemini desktop icon in Android app"
+            git push origin HEAD:main
+          else
+            echo "The original icon resource was already up to date."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: original-macos-installer-analysis
