@@ -7,6 +7,8 @@ import com.gemini.desktop.mobile.model.GeminiAttachment
 import com.gemini.desktop.mobile.model.GeminiMessage
 import com.gemini.desktop.mobile.model.GeminiModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -130,6 +132,112 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
                     }
                 }
             }.ifBlank { "O Gemini concluiu a resposta sem retornar texto." }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun generateStreaming(
+        apiKey: String,
+        model: String,
+        history: List<GeminiMessage>,
+        prompt: String,
+        attachments: List<GeminiAttachment>,
+        onText: (String) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        require(apiKey.isNotBlank()) { "Configure a chave da Gemini Developer API nas configurações." }
+        require(prompt.isNotBlank() || attachments.isNotEmpty()) { "Escreva uma mensagem ou anexe um arquivo." }
+
+        val contents = JSONArray()
+        history.takeLast(MAX_HISTORY_MESSAGES).forEach { message ->
+            if (message.text.isBlank() && message.attachments.isEmpty()) return@forEach
+            val parts = JSONArray()
+            if (message.text.isNotBlank()) parts.put(JSONObject().put("text", message.text))
+            message.attachments.forEach { parts.put(attachmentPart(it)) }
+            contents.put(
+                JSONObject()
+                    .put("role", if (message.role == "model") "model" else "user")
+                    .put("parts", parts)
+            )
+        }
+
+        val currentParts = JSONArray()
+        if (prompt.isNotBlank()) currentParts.put(JSONObject().put("text", prompt))
+        attachments.forEach { currentParts.put(attachmentPart(it)) }
+        contents.put(JSONObject().put("role", "user").put("parts", currentParts))
+
+        val body = JSONObject()
+            .put("contents", contents)
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.7)
+                    .put("topP", 0.95)
+            )
+
+        val connection = openConnection(
+            "https://generativelanguage.googleapis.com/v1beta/models/" +
+                model.removePrefix("models/") + ":streamGenerateContent?alt=sse",
+            "POST"
+        ).apply {
+            setRequestProperty("x-goog-api-key", apiKey)
+            setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            doOutput = true
+        }
+
+        val accumulated = StringBuilder()
+        try {
+            connection.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            if (connection.responseCode !in 200..299) {
+                readResponse(connection)
+            }
+
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+
+                    val payload = line.removePrefix("data:").trim()
+                    if (payload.isBlank() || payload == "[DONE]") continue
+
+                    val chunk = JSONObject(payload)
+                    val candidates = chunk.optJSONArray("candidates") ?: JSONArray()
+                    if (candidates.length() == 0) {
+                        val reason = chunk.optJSONObject("promptFeedback")?.optString("blockReason")
+                        if (!reason.isNullOrBlank()) {
+                            throw IllegalStateException("A solicitação foi bloqueada: " + reason)
+                        }
+                        continue
+                    }
+
+                    val parts = candidates.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts") ?: JSONArray()
+                    var changed = false
+                    for (index in 0 until parts.length()) {
+                        val partText = parts.optJSONObject(index)?.optString("text").orEmpty()
+                        if (partText.isNotEmpty()) {
+                            accumulated.append(partText)
+                            changed = true
+                        }
+                    }
+                    if (changed) {
+                        val snapshot = accumulated.toString()
+                        withContext(Dispatchers.Main) {
+                            onText(snapshot)
+                        }
+                    }
+                }
+            }
+
+            accumulated.toString().ifBlank {
+                throw IllegalStateException("O Gemini encerrou a geração sem retornar texto.")
+            }
         } finally {
             connection.disconnect()
         }

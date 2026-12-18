@@ -412,6 +412,12 @@ fun GeminiDesktopApp() {
             attachments = files
         )
         val baseMessages = existing.messages
+        val responseMessageId = UUID.randomUUID().toString()
+        val responsePlaceholder = GeminiMessage(
+            id = responseMessageId,
+            role = "model",
+            text = ""
+        )
         upsertConversation(
             existing.copy(
                 title = if (existing.messages.isEmpty()) {
@@ -419,7 +425,7 @@ fun GeminiDesktopApp() {
                 } else existing.title,
                 model = selectedModel,
                 updatedAt = System.currentTimeMillis(),
-                messages = baseMessages + userMessage
+                messages = baseMessages + userMessage + responsePlaceholder
             )
         )
         activeConversationId = conversationId
@@ -431,25 +437,31 @@ fun GeminiDesktopApp() {
 
         scope.launch {
             try {
-                val answer = api.generate(
+                api.generateStreaming(
                     apiKey = key,
                     model = selectedModel,
                     history = baseMessages,
                     prompt = prompt,
-                    attachments = files
-                )
-                val latest = conversations.firstOrNull { it.id == conversationId } ?: existing
-                upsertConversation(
-                    latest.copy(
-                        updatedAt = System.currentTimeMillis(),
-                        messages = latest.messages + GeminiMessage(
-                            id = UUID.randomUUID().toString(),
-                            role = "model",
-                            text = answer
+                    attachments = files,
+                    onText = { partialText ->
+                        val latest = conversations.firstOrNull { it.id == conversationId } ?: return@generateStreaming
+                        upsertConversation(
+                            latest.copy(
+                                updatedAt = System.currentTimeMillis(),
+                                messages = latest.messages.map { message ->
+                                    if (message.id == responseMessageId) message.copy(text = partialText) else message
+                                }
+                            )
                         )
-                    )
+                    }
                 )
             } catch (exception: Exception) {
+                val latest = conversations.firstOrNull { it.id == conversationId }
+                if (latest != null) {
+                    upsertConversation(
+                        latest.copy(messages = latest.messages.filterNot { it.id == responseMessageId })
+                    )
+                }
                 errorMessage = exception.message ?: "Não foi possível concluir a solicitação."
             } finally {
                 isSending = false

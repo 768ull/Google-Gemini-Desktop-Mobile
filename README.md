@@ -8,7 +8,7 @@ Este repositório contém uma implementação **Android nativa** em Kotlin + Jet
 - Área de trabalho em paisagem, tela imersiva e navegação lateral.
 - Conversas locais persistidas entre sessões e lista de conversas recentes.
 - Lista de modelos consultada dinamicamente na Gemini Developer API.
-- Envio de mensagens com histórico de contexto.
+- Envio de mensagens com histórico de contexto e respostas em fluxo contínuo (streaming).
 - Anexos de arquivos/imagens selecionados pelo Storage Access Framework.
 - Seleção de pastas com concessão de acesso persistente pelo Android e listagem de até 100 arquivos no total entre as pastas conectadas para anexação manual.
 - Entrada de voz por reconhecimento de fala do Android, com pedido de permissão do microfone.
