@@ -3,9 +3,12 @@ package com.gemini.desktop.mobile.ui
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardVoice
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,12 +94,14 @@ import com.gemini.desktop.mobile.data.ConnectedFolderRepository
 import com.gemini.desktop.mobile.data.ConversationStore
 import com.gemini.desktop.mobile.data.GeminiApiClient
 import com.gemini.desktop.mobile.data.SecureSecretStore
+import com.gemini.desktop.mobile.capture.OneShotScreenCaptureService
 import com.gemini.desktop.mobile.model.GeminiAttachment
 import com.gemini.desktop.mobile.model.GeminiConversation
 import com.gemini.desktop.mobile.model.GeminiMessage
 import com.gemini.desktop.mobile.model.GeminiModel
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.io.File
 
 private val Canvas = Color(0xFF111214)
 private val Sidebar = Color(0xFF191A1D)
@@ -116,6 +123,9 @@ fun GeminiDesktopApp() {
     val secrets = remember { SecureSecretStore(context) }
     val api = remember { GeminiApiClient(context.contentResolver) }
     val connectedFolderRepository = remember { ConnectedFolderRepository(context) }
+    val mediaProjectionManager = remember(context) {
+        context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+    }
     val preferences = remember {
         context.getSharedPreferences("gemini_desktop_settings", Context.MODE_PRIVATE)
     }
@@ -243,6 +253,75 @@ fun GeminiDesktopApp() {
         }
     }
 
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val captureIntent = Intent(context, OneShotScreenCaptureService::class.java).apply {
+                putExtra(OneShotScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(OneShotScreenCaptureService.EXTRA_RESULT_DATA, data)
+            }
+            try {
+                ContextCompat.startForegroundService(context, captureIntent)
+                errorMessage = ""
+            } catch (exception: Exception) {
+                errorMessage = exception.message ?: "Não foi possível iniciar a captura autorizada da tela."
+            }
+        } else {
+            errorMessage = "A captura de tela foi cancelada. Nenhuma imagem foi capturada."
+        }
+    }
+
+    val captureReceiver = remember(context) {
+        object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    OneShotScreenCaptureService.ACTION_CAPTURE_READY -> {
+                        val path = intent.getStringExtra(OneShotScreenCaptureService.EXTRA_CAPTURE_PATH)
+                        val file = path?.let(::File)
+                        if (file != null && file.isFile) {
+                            val attachment = GeminiAttachment(
+                                id = UUID.randomUUID().toString(),
+                                name = "Captura de tela.jpg",
+                                mimeType = "image/jpeg",
+                                uri = Uri.fromFile(file).toString(),
+                                sizeBytes = file.length()
+                            )
+                            pendingAttachments = (pendingAttachments + attachment)
+                                .distinctBy { it.uri }
+                                .take(MAX_PENDING_ATTACHMENTS)
+                            destination = Destination.CHAT
+                            errorMessage = ""
+                        } else {
+                            errorMessage = "A captura foi concluída, mas o arquivo não pôde ser localizado."
+                        }
+                    }
+                    OneShotScreenCaptureService.ACTION_CAPTURE_ERROR -> {
+                        errorMessage = intent.getStringExtra(OneShotScreenCaptureService.EXTRA_ERROR)
+                            ?: "A captura da tela não pôde ser concluída."
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(context, captureReceiver) {
+        val filter = android.content.IntentFilter().apply {
+            addAction(OneShotScreenCaptureService.ACTION_CAPTURE_READY)
+            addAction(OneShotScreenCaptureService.ACTION_CAPTURE_ERROR)
+        }
+        ContextCompat.registerReceiver(
+            context,
+            captureReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            runCatching { context.unregisterReceiver(captureReceiver) }
+        }
+    }
+
     val microphonePermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -262,6 +341,14 @@ fun GeminiDesktopApp() {
             launchVoiceInput(voiceResult::launch)
         } else {
             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun requestScreenCapture() {
+        try {
+            screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+        } catch (exception: Exception) {
+            errorMessage = exception.message ?: "Não foi possível abrir a confirmação de captura de tela do Android."
         }
     }
 
@@ -441,6 +528,7 @@ fun GeminiDesktopApp() {
                             pendingAttachments = pendingAttachments.filterNot { it.id == id }
                         },
                         onVoice = ::requestVoiceInput,
+                        onShareScreen = ::requestScreenCapture,
                         onSend = ::sendMessage,
                         isSending = isSending,
                         errorMessage = errorMessage,
@@ -729,6 +817,7 @@ private fun ChatWorkspace(
     onAttach: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onVoice: () -> Unit,
+    onShareScreen: () -> Unit,
     onSend: () -> Unit,
     isSending: Boolean,
     errorMessage: String,
@@ -805,6 +894,7 @@ private fun ChatWorkspace(
             onAttach = onAttach,
             onRemoveAttachment = onRemoveAttachment,
             onVoice = onVoice,
+            onShareScreen = onShareScreen,
             onSend = onSend,
             isSending = isSending
         )
@@ -898,6 +988,7 @@ private fun Composer(
     onAttach: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onVoice: () -> Unit,
+    onShareScreen: () -> Unit,
     onSend: () -> Unit,
     isSending: Boolean
 ) {
@@ -936,6 +1027,9 @@ private fun Composer(
             }
             IconButton(onClick = onVoice, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.KeyboardVoice, contentDescription = "Entrada por voz", tint = MutedInk)
+            }
+            IconButton(onClick = onShareScreen, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.ScreenShare, contentDescription = "Capturar tela após confirmação do Android", tint = MutedInk)
             }
             BasicTextField(
                 value = draft,

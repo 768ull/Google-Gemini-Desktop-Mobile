@@ -12,11 +12,12 @@ Este repositório contém uma implementação **Android nativa** em Kotlin + Jet
 - Anexos de arquivos/imagens selecionados pelo Storage Access Framework.
 - Seleção de pastas com concessão de acesso persistente pelo Android e listagem de até 100 arquivos por conexão para anexação manual.
 - Entrada de voz por reconhecimento de fala do Android, com pedido de permissão do microfone.
+- Captura pontual de tela via MediaProjection, com confirmação do Android e anexo manual à conversa.
 - Chave da API cifrada com AES/GCM e chave mantida no Android Keystore.
 - Atalho opcional Gemini Desktop na área de Configurações rápidas do Android; o usuário precisa adicioná-lo manualmente no editor de blocos.
 
 ### Ainda não é paridade completa com o Gemini Desktop
-A implementação atual é a fundação nativa e funcional do espaço de conversas, não uma reprodução integral de todos os recursos do cliente Desktop. Captura/compartilhamento de tela, modo agente com execução de tarefas, integrações OAuth com Gmail/Drive/Calendar, câmera e chat flutuante ainda precisam ser implementados e testados.
+A implementação atual é a fundação nativa e funcional do espaço de conversas, não uma reprodução integral de todos os recursos do cliente Desktop. Compartilhamento contínuo de tela, modo agente com execução de tarefas, integrações OAuth com Gmail/Drive/Calendar, câmera e chat flutuante ainda precisam ser implementados e testados. A captura atual é pontual e sempre exige consentimento do sistema.
 
 O pacote macOS fornecido é um aplicativo compilado para macOS (Swift/SwiftUI e componentes WebKit/React integrados), não o projeto-fonte. Os dois EXE fornecidos são instaladores do Google Updater, não os binários instalados do Gemini Desktop. Por isso, a versão Android precisa ser uma reimplementação nativa baseada nos comportamentos e APIs públicas, não uma conversão binária dos instaladores.
 
