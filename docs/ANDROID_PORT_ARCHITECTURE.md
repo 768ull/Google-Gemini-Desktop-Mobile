@@ -29,6 +29,10 @@ The installers do not include the original source project. The Android implement
 
 ## Authentication and model access
 
+The Android client sends model-list, generation, and streaming requests **directly to Google's official `generativelanguage.googleapis.com` API** over HTTPS. It does not route prompts through a third-party proxy, a Vercel function, or a project-owned server. The API key is stored locally using Android Keystore-backed encryption and sent only to that Google API host.
+
+This is separate from signing in to a consumer Google Account. Gmail, Drive, and Calendar access must use Google's OAuth authorization flow and each product's official API; Gemini API access does not silently grant those Workspace permissions or transfer a Google One AI subscription.
+
 The current proof-of-build uses the public Gemini Developer API. This is not the same identity/session system as the consumer Gemini desktop application, and it does not automatically inherit a Google One AI subscription. A real account-based implementation must use supported Google sign-in/OAuth flows and public APIs with explicit user consent. No private web-session scraping or undocumented endpoints will be used.
 
 ## Release gate
