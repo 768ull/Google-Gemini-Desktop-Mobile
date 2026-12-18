@@ -14,16 +14,17 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 class GeminiApiClient(private val contentResolver: ContentResolver) {
 
     suspend fun listModels(apiKey: String): List<GeminiModel> = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "Configure a chave da Gemini Developer API nas configurações." }
         val connection = openConnection(
-            "https://generativelanguage.googleapis.com/v1beta/models?key=" + encode(apiKey),
+            "https://generativelanguage.googleapis.com/v1beta/models",
             "GET"
-        )
+        ).apply {
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
         try {
             val response = readResponse(connection)
             val models = response.optJSONArray("models") ?: JSONArray()
@@ -93,9 +94,11 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
         val modelId = model.removePrefix("models/")
         val connection = openConnection(
             "https://generativelanguage.googleapis.com/v1beta/models/" +
-                modelId + ":generateContent?key=" + encode(apiKey),
+                modelId + ":generateContent",
             "POST"
-        )
+        ).apply {
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
         try {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.doOutput = true
@@ -188,8 +191,6 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
         }
         return JSONObject(body)
     }
-
-    private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 25_000
