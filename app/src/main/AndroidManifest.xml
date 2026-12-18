@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Gemini Desktop Mobile" android:usesCleartextTraffic="false" android:allowBackup="false">
+    <application android:icon="@drawable/gemini_desktop_icon" android:roundIcon="@drawable/gemini_desktop_icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Gemini Desktop Mobile" android:usesCleartextTraffic="false" android:allowBackup="false">
         <activity android:name=".MainActivity" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -14,7 +14,7 @@
         <service
             android:name=".quick.GeminiQuickTileService"
             android:label="Gemini Desktop"
-            android:icon="@android:drawable/ic_menu_view"
+            android:icon="@drawable/gemini_desktop_icon"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
