@@ -1,4 +1,4 @@
-name: Inspect Original Gemini Desktop Installers (binary package analysis)
+name: Inspect Original Gemini Desktop Installers (nested package inspection)
 
 on:
   workflow_dispatch:
@@ -50,6 +50,19 @@ jobs:
             7z x -y -o"inspection/windows/$name-extracted" "$installer" > "inspection/windows/$name-extract.log" 2>&1
             find "inspection/windows/$name-extracted" -type f -printf '%P\t%s bytes\n' | sort > "inspection/windows/$name-file-index.txt"
             strings -a "$installer" | grep -Eai 'electron|asar|webview|swift|react|tauri|wails|cef|gemini|oauth|google|edgewebview' | sort -fu | head -n 500 > "inspection/windows/$name-runtime-markers.txt"
+            while IFS= read -r nested; do
+              [ -n "$nested" ] || continue
+              nested_name="$(basename "$nested" .7z)"
+              nested_dir="inspection/windows/$name-$nested_name-inner"
+              7z l -slt "$nested" > "inspection/windows/$name-$nested_name-inner-archive-list.txt" 2>&1
+              mkdir -p "$nested_dir"
+              7z x -y -o"$nested_dir" "$nested" > "inspection/windows/$name-$nested_name-inner-extract.log" 2>&1
+              find "$nested_dir" -type f -printf '%P\t%s bytes\n' | sort > "inspection/windows/$name-$nested_name-inner-file-index.txt"
+              find "$nested_dir" -type f \( -iname '*.exe' -o -iname '*.dll' -o -iname '*.msi' -o -iname '*.pak' -o -iname '*.dat' \) -print0 |
+                while IFS= read -r -d '' item; do
+                  strings -a "$item" 2>/dev/null | grep -Eai 'electron|asar|webview|swift|react|tauri|wails|cef|gemini|oauth|google|edgewebview|chrome' | sort -fu | head -n 150
+                done > "inspection/windows/$name-$nested_name-inner-runtime-markers.txt"
+            done < <(find "inspection/windows/$name-extracted" -type f -name '*.7z')
             while IFS= read -r asar; do
               [ -n "$asar" ] || continue
               rel="${asar#inspection/windows/$name-extracted/}"
