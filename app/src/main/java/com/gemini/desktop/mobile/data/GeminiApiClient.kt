@@ -22,7 +22,7 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
     suspend fun listModels(apiKey: String): List<GeminiModel> = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "Configure a chave da Gemini Developer API nas configurações." }
         val connection = openConnection(
-            "https://generativelanguage.googleapis.com/v1beta/models",
+            GOOGLE_GEMINI_API_BASE + "/models",
             "GET"
         ).apply {
             setRequestProperty("x-goog-api-key", apiKey)
@@ -95,7 +95,7 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
 
         val modelId = model.removePrefix("models/")
         val connection = openConnection(
-            "https://generativelanguage.googleapis.com/v1beta/models/" +
+            GOOGLE_GEMINI_API_BASE + "/models/" +
                 modelId + ":generateContent",
             "POST"
         ).apply {
@@ -176,7 +176,7 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
             )
 
         val connection = openConnection(
-            "https://generativelanguage.googleapis.com/v1beta/models/" +
+            GOOGLE_GEMINI_API_BASE + "/models/" +
                 model.removePrefix("models/") + ":streamGenerateContent?alt=sse",
             "POST"
         ).apply {
@@ -301,6 +301,8 @@ class GeminiApiClient(private val contentResolver: ContentResolver) {
     }
 
     private companion object {
+        // Calls go directly from Android to Google’s public Gemini API; no app proxy.
+        const val GOOGLE_GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
         const val CONNECT_TIMEOUT_MS = 25_000
         const val READ_TIMEOUT_MS = 120_000
         const val MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024
