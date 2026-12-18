@@ -1,6 +1,13 @@
 name: Build Gemini Desktop Mobile APK
+
 on:
   workflow_dispatch:
+    inputs:
+      upload_apk:
+        description: Upload the APK artifact after a successful build
+        type: boolean
+        required: false
+        default: true
   push:
     branches: [main]
     paths:
@@ -8,29 +15,61 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android.yml'
+
 permissions:
   contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@v5
         with:
           distribution: oracle
           java-version: '27'
-      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Gradle 9.9.3
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.9.3'
-      - uses: android-actions/setup-android@v3
+
+      # Do not use android-actions/setup-android@v3 here: its default
+      # package list includes the removed legacy "tools" package.
       - name: Install Android SDK 37
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
-      - name: Build APK
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;37.0.0"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > local.properties
+
+      - name: Verify build toolchain
+        run: |
+          java -version
+          gradle --version
+          sdkmanager --list_installed
+
+      - name: Compile APKs
         run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK artifacts
+        if: github.event_name == 'push' || inputs.upload_apk == true
+        uses: actions/upload-artifact@v4
         with:
           name: Gemini-Desktop-Mobile-Android-APK
           path: app/build/outputs/apk/**/*.apk
