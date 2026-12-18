@@ -13,7 +13,7 @@ android {
         applicationId = "com.gemini.desktop.mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        versionCode = providers.gradleProperty("androidVersionCode").orElse("1").get().toInt()
         versionName = "1.0.0"
     }
     buildFeatures { compose = true }
